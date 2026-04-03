@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Book Lore Bot</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+    />
+    <style>
+      /* Minimal overrides only */
+      .answer-box {
+        margin-top: 1.5rem;
+      }
+
+      .context-text {
+        font-size: 0.8rem;
+        color: var(--pico-muted-color);
+        white-space: pre-wrap;
+        font-family: monospace;
+      }
+
+      .empty-state {
+        text-align: center;
+        margin-top: 5rem;
+        color: var(--pico-muted-color);
+      }
+
+      .empty-state .emoji {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+      }
+
+      .loading-dots::after {
+        content: "";
+        animation: dots 1.2s steps(4, end) infinite;
+      }
+
+      @keyframes dots {
+        0%,
+        20% {
+          content: "";
+        }
+        40% {
+          content: ".";
+        }
+        60% {
+          content: "..";
+        }
+        80%,
+        100% {
+          content: "...";
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="container">
+      <h1>Book Lore Bot</h1>
+    </header>
+
+    <main class="container">
+      <form id="questionForm">
+        <div role="group">
+          <input
+            type="text"
+            id="questionInput"
+            placeholder="Ask me anything about the book series"
+            autocomplete="off"
+          />
+          <button type="submit" id="submitBtn">Ask</button>
+        </div>
+      </form>
+
+      <div id="errorBox" style="display: none">
+        <p id="errorText"></p>
+      </div>
+
+      <div class="answer-box" id="answerBox" style="display: none">
+        <article>
+          <header>Answer</header>
+          <p id="answerText"></p>
+        </article>
+
+        <details id="contextDetails" style="display: none">
+          <summary>Retrieved Context</summary>
+          <p class="context-text" id="contextText"></p>
+        </details>
+      </div>
+    </main>
+
+    <script>
+      const API_URL = "http://localhost:8000";
+
+      const form = document.getElementById("questionForm");
+      const input = document.getElementById("questionInput");
+      const submitBtn = document.getElementById("submitBtn");
+      const errorBox = document.getElementById("errorBox");
+      const errorText = document.getElementById("errorText");
+      const answerBox = document.getElementById("answerBox");
+      const answerText = document.getElementById("answerText");
+      const contextDetails = document.getElementById("contextDetails");
+      const contextText = document.getElementById("contextText");
+      const emptyState = document.getElementById("emptyState");
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const question = input.value.trim();
+        if (!question) return;
+
+        setLoading(true);
+        errorBox.style.display = "none";
+        answerBox.style.display = "none";
+        contextDetails.style.display = "none";
+        emptyState.style.display = "none";
+
+        try {
+          const response = await fetch(`${API_URL}/book/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: question }),
+          });
+
+          if (!response.ok) throw new Error("Server error");
+
+          const data = await response.json();
+
+          answerText.textContent = data.answer;
+          answerBox.style.display = "block";
+
+          if (data.context_used) {
+            contextText.textContent = data.context_used;
+            contextDetails.style.display = "block";
+          }
+        } catch (err) {
+          errorText.textContent =
+            "Failed to get an answer. Is the server running?";
+          errorBox.style.display = "block";
+          emptyState.style.display = "block";
+        } finally {
+          setLoading(false);
+        }
+      });
+
+      function setLoading(isLoading) {
+        input.disabled = isLoading;
+        submitBtn.disabled = isLoading;
+        submitBtn.setAttribute("aria-busy", isLoading);
+        submitBtn.textContent = isLoading ? "Thinking..." : "Ask";
+      }
+    </script>
+  </body>
+</html>

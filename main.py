@@ -4,6 +4,8 @@ from pydantic import BaseModel
 from openai import OpenAI
 from dotenv import load_dotenv
 from rag import get_index, retrieve_context
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 load_dotenv()
 
@@ -23,6 +25,8 @@ print("Initialising RAG index...")
 index = get_index()
 print("Ready.")
 
+# Serve the frontend
+app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 class Question(BaseModel):
     text: str
@@ -37,6 +41,9 @@ async def root():
         "author": BOOK_AUTHOR,
     }
 
+@app.get("/ui")
+async def serve_frontend():
+    return FileResponse("frontend/index.html")
 
 @app.post("/ask")
 async def ask_general(question: Question):
@@ -70,7 +77,7 @@ async def ask_book(question: Question):
 
             Do not guess. Do not infer. Do not use knowledge from your training."""
 
-                        user_prompt = f"""Context from the books:
+            user_prompt = f"""Context from the books:
             {context}
 
             Question: {question.text}"""
