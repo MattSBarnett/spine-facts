@@ -1,71 +1,118 @@
 import os
+import logging
 from llama_index.core import (
     VectorStoreIndex,
-    SimpleDirectoryReader,
     StorageContext,
     load_index_from_storage,
+    Document,
 )
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.core import Settings
 import chromadb
-from config import DOCS_FOLDER, CHROMA_FOLDER, CHROMA_COLLECTION, EMBEDDING_MODEL
+from config import CHROMA_BASE_FOLDER, EMBEDDING_MODEL, SIMILARITY_THRESHOLD
+
+logger = logging.getLogger(__name__)
 
 Settings.embed_model = HuggingFaceEmbedding(model_name=EMBEDDING_MODEL)
 Settings.llm = None
 
+# Cache of loaded indexes — avoids reloading on every request
+_index_cache: dict = {}
 
-def get_index():
+
+def _get_series_storage_path(series: str) -> str:
+    """Return the storage path for a given series."""
+    return os.path.join(CHROMA_BASE_FOLDER, series)
+
+
+def _get_chroma_collection_name(series: str) -> str:
+    """Return a safe ChromaDB collection name for a series."""
+    return series.lower().replace(" ", "_").replace("-", "_")
+
+
+def get_index(series: str) -> VectorStoreIndex:
     """
-    Load index from storage if it exists,
-    otherwise build it from the docs folder.
+    Load index for a series from cache or storage.
+    Creates a new empty index if none exists yet.
     """
-    chroma_client = chromadb.PersistentClient(path=CHROMA_FOLDER)
-    chroma_collection = chroma_client.get_or_create_collection(CHROMA_COLLECTION)
+    if series in _index_cache:
+        logger.info(f"Returning cached index for series: {series}")
+        return _index_cache[series]
+
+    storage_path = _get_series_storage_path(series)
+    collection_name = _get_chroma_collection_name(series)
+
+    os.makedirs(storage_path, exist_ok=True)
+
+    chroma_client = chromadb.PersistentClient(path=storage_path)
+    chroma_collection = chroma_client.get_or_create_collection(collection_name)
     vector_store = ChromaVectorStore(chroma_collection=chroma_collection)
 
-    if os.path.exists(os.path.join(CHROMA_FOLDER, "docstore.json")):
-        print("Loading existing index...")
+    docstore_path = os.path.join(storage_path, "docstore.json")
+
+    if os.path.exists(docstore_path):
+        logger.info(f"Loading existing index for series: {series}")
         storage_context = StorageContext.from_defaults(
             vector_store=vector_store,
-            persist_dir=CHROMA_FOLDER,
+            persist_dir=storage_path,
         )
         index = load_index_from_storage(storage_context)
-        print("Index loaded.")
+        logger.info(f"Index loaded for series: {series}")
     else:
-        print("Building index from documents...")
-        documents = SimpleDirectoryReader(
-            DOCS_FOLDER,
-            recursive=True,
-            required_exts=[".md"],
-        ).load_data()
-
-        print(f"Found {len(documents)} document(s).")
-
+        logger.info(f"Creating new empty index for series: {series}")
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
         index = VectorStoreIndex.from_documents(
-            documents,
+            [],
             storage_context=storage_context,
         )
-        index.storage_context.persist(persist_dir=CHROMA_FOLDER)
-        print("Index built and saved.")
+        index.storage_context.persist(persist_dir=storage_path)
+        logger.info(f"Empty index created for series: {series}")
 
+    _index_cache[series] = index
     return index
 
 
-def retrieve_context(index, question: str, top_k: int = 3) -> str:
+def retrieve_context(index: VectorStoreIndex, question: str, top_k: int = 3) -> tuple[str, float]:
     """
     Retrieve the most relevant chunks for a given question.
-    Returns them as a single string to inject into the prompt.
+    Returns a tuple of (context string, best similarity score).
+    Score of 0.0 means nothing was found.
     """
     retriever = index.as_retriever(similarity_top_k=top_k)
     nodes = retriever.retrieve(question)
 
     if not nodes:
-        return ""
+        return "", 0.0
 
-    context_parts = []
-    for node in nodes:
-        context_parts.append(node.get_content())
+    best_score = max(node.score for node in nodes if node.score is not None)
+    logger.info(f"Best similarity score: {best_score:.3f} (threshold: {SIMILARITY_THRESHOLD})")
 
-    return "\n\n---\n\n".join(context_parts)
+    if best_score < SIMILARITY_THRESHOLD:
+        logger.info("Score below threshold - result not reliable enough")
+        return "", best_score
+
+    context_parts = [node.get_content() for node in nodes]
+    return "\n\n---\n\n".join(context_parts), best_score
+
+
+def add_to_index(index: VectorStoreIndex, series: str, content: str, source_url: str) -> None:
+    """
+    Add new content to an existing series index.
+    Used to store web search results for future queries.
+    """
+    storage_path = _get_series_storage_path(series)
+
+    document = Document(
+        text=content,
+        metadata={
+            "series": series,
+            "source": source_url,
+            "source_type": "web_cache",
+        },
+    )
+
+    logger.info(f"Adding document to index for series: {series} from {source_url}")
+    index.insert(document)
+    index.storage_context.persist(persist_dir=storage_path)
+    logger.info("Document added and index persisted.")
