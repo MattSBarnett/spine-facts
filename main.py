@@ -6,6 +6,13 @@ from openai import OpenAI
 from dotenv import load_dotenv
 from rag import get_index, retrieve_context
 from search import search_and_format
+from prompts import (
+    book_context_prompt,
+    book_no_context_prompt,
+    book_user_prompt,
+    SEARCH_SYSTEM_PROMPT,
+    search_user_prompt,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
@@ -21,16 +28,13 @@ client = OpenAI(
     api_key=os.getenv("OLLAMA_API_KEY"),
 )
 
-# Book configuration
 BOOK_TITLE = os.getenv("BOOK_TITLE", "Unknown Book")
 BOOK_AUTHOR = os.getenv("BOOK_AUTHOR", "Unknown Author")
 
-# Load index once on startup
 print("Initialising RAG index...")
 index = get_index()
 print("Ready.")
 
-# Serve the frontend
 app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 
@@ -75,24 +79,10 @@ async def ask_book(question: Question):
         context = retrieve_context(index, question.text)
 
         if context:
-            system_prompt = f"""You are a helpful assistant answering questions
-            about {BOOK_TITLE} by {BOOK_AUTHOR}.
-
-            IMPORTANT: Answer using ONLY the provided context. Do not use any
-            outside knowledge. If the context does not contain enough information
-            to answer accurately, say exactly: "I don't have enough information
-            in my notes to answer that accurately."
-
-            Do not guess. Do not infer. Do not use knowledge from your training."""
-
-            user_prompt = f"""Context from the books:
-            {context}
-
-            Question: {question.text}"""
-
+            system_prompt = book_context_prompt(BOOK_TITLE, BOOK_AUTHOR)
+            user_prompt = book_user_prompt(context, question.text)
         else:
-            system_prompt = f"""You are a helpful assistant with knowledge
-            about {BOOK_TITLE} by {BOOK_AUTHOR}."""
+            system_prompt = book_no_context_prompt(BOOK_TITLE, BOOK_AUTHOR)
             user_prompt = question.text
 
         response = client.chat.completions.create(
@@ -124,17 +114,8 @@ async def ask_with_search(question: Question):
         web_context = await search_and_format(question.text)
 
         if web_context:
-            system_prompt = """You are a helpful assistant. Answer the user's
-question using ONLY the provided web search results as context.
-Cite which source your answer comes from where possible.
-If the search results don't contain enough information, say so clearly."""
-
-            user_prompt = f"""Web search results:
-
-{web_context}
-
-Question: {question.text}"""
-
+            system_prompt = SEARCH_SYSTEM_PROMPT
+            user_prompt = search_user_prompt(web_context, question.text)
         else:
             system_prompt = "You are a helpful assistant."
             user_prompt = question.text
