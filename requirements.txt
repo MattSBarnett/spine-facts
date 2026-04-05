@@ -8,3 +8,7 @@ chromadb
 llama-index-embeddings-huggingface
 sentence-transformers
 httpx
+
+# Dev tools
+black
+flake8

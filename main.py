@@ -11,10 +11,7 @@ from fastapi.responses import FileResponse
 
 load_dotenv()
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
@@ -78,12 +75,12 @@ async def ask_book(question: Question):
         context = retrieve_context(index, question.text)
 
         if context:
-            system_prompt = f"""You are a helpful assistant answering questions 
+            system_prompt = f"""You are a helpful assistant answering questions
             about {BOOK_TITLE} by {BOOK_AUTHOR}.
 
-            IMPORTANT: Answer using ONLY the provided context. Do not use any 
-            outside knowledge. If the context does not contain enough information 
-            to answer accurately, say exactly: "I don't have enough information 
+            IMPORTANT: Answer using ONLY the provided context. Do not use any
+            outside knowledge. If the context does not contain enough information
+            to answer accurately, say exactly: "I don't have enough information
             in my notes to answer that accurately."
 
             Do not guess. Do not infer. Do not use knowledge from your training."""
@@ -94,7 +91,7 @@ async def ask_book(question: Question):
             Question: {question.text}"""
 
         else:
-            system_prompt = f"""You are a helpful assistant with knowledge 
+            system_prompt = f"""You are a helpful assistant with knowledge
             about {BOOK_TITLE} by {BOOK_AUTHOR}."""
             user_prompt = question.text
 
@@ -127,8 +124,8 @@ async def ask_with_search(question: Question):
         web_context = await search_and_format(question.text)
 
         if web_context:
-            system_prompt = """You are a helpful assistant. Answer the user's 
-question using ONLY the provided web search results as context. 
+            system_prompt = """You are a helpful assistant. Answer the user's
+question using ONLY the provided web search results as context.
 Cite which source your answer comes from where possible.
 If the search results don't contain enough information, say so clearly."""
 

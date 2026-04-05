@@ -16,9 +16,7 @@ CHROMA_FOLDER = "./storage"
 CHROMA_COLLECTION = "book_lore"
 
 # --- Use local embeddings, no API key needed ---
-Settings.embed_model = HuggingFaceEmbedding(
-    model_name="BAAI/bge-small-en-v1.5"
-)
+Settings.embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
 
 # Disable the default LLM in LlamaIndex
 # We'll use our own Ollama client in the API
@@ -52,9 +50,7 @@ def get_index():
 
         print(f"Found {len(documents)} document(s).")
 
-        storage_context = StorageContext.from_defaults(
-            vector_store=vector_store
-        )
+        storage_context = StorageContext.from_defaults(vector_store=vector_store)
         index = VectorStoreIndex.from_documents(
             documents,
             storage_context=storage_context,
