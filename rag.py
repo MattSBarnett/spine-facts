@@ -19,6 +19,7 @@ Settings.llm = None
 
 # Cache of loaded indexes — avoids reloading on every request
 _index_cache: dict = {}
+_indexed_urls: dict[str, set] = {}
 
 
 def _get_series_storage_path(series: str) -> str:
@@ -59,6 +60,17 @@ def get_index(series: str) -> VectorStoreIndex:
         )
         index = load_index_from_storage(storage_context)
         logger.info(f"Index loaded for series: {series}")
+
+        # Rebuild URL tracker from existing docstore
+        _indexed_urls[series] = set()
+        for doc in index.docstore.docs.values():
+            source = doc.metadata.get("source")
+            if source:
+                _indexed_urls[series].add(source)
+        logger.info(
+            f"Restored {len(_indexed_urls[series])} indexed URLs for series: {series}"
+        )
+
     else:
         logger.info(f"Creating new empty index for series: {series}")
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
@@ -68,12 +80,14 @@ def get_index(series: str) -> VectorStoreIndex:
         )
         index.storage_context.persist(persist_dir=storage_path)
         logger.info(f"Empty index created for series: {series}")
+        _indexed_urls[series] = set()
 
     _index_cache[series] = index
     return index
 
-
-def retrieve_context(index: VectorStoreIndex, question: str, top_k: int = 3) -> tuple[str, float]:
+def retrieve_context(
+    index: VectorStoreIndex, question: str, top_k: int = 3
+) -> tuple[str, float]:
     """
     Retrieve the most relevant chunks for a given question.
     Returns a tuple of (context string, best similarity score).
@@ -86,7 +100,9 @@ def retrieve_context(index: VectorStoreIndex, question: str, top_k: int = 3) -> 
         return "", 0.0
 
     best_score = max(node.score for node in nodes if node.score is not None)
-    logger.info(f"Best similarity score: {best_score:.3f} (threshold: {SIMILARITY_THRESHOLD})")
+    logger.info(
+        f"Best similarity score: {best_score:.3f} (threshold: {SIMILARITY_THRESHOLD})"
+    )
 
     if best_score < SIMILARITY_THRESHOLD:
         logger.info("Score below threshold - result not reliable enough")
@@ -96,11 +112,26 @@ def retrieve_context(index: VectorStoreIndex, question: str, top_k: int = 3) -> 
     return "\n\n---\n\n".join(context_parts), best_score
 
 
-def add_to_index(index: VectorStoreIndex, series: str, content: str, source_url: str) -> None:
+def is_already_indexed(series: str, url: str) -> bool:
+    """
+    Check if a URL has already been indexed using in-memory tracking.
+    """
+    if url in _indexed_urls.get(series, set()):
+        logger.info(f"URL already indexed, skipping: {url}")
+        return True
+    return False
+
+
+def add_to_index(
+    index: VectorStoreIndex, series: str, content: str, source_url: str
+) -> None:
     """
     Add new content to an existing series index.
-    Used to store web search results for future queries.
+    Skips if the URL has already been indexed.
     """
+    if is_already_indexed(series, source_url):
+        return
+
     storage_path = _get_series_storage_path(series)
 
     document = Document(
@@ -112,7 +143,15 @@ def add_to_index(index: VectorStoreIndex, series: str, content: str, source_url:
         },
     )
 
-    logger.info(f"Adding document to index for series: {series} from {source_url}")
+    logger.info(
+        f"Adding document to index for series: {series} from {source_url}"
+    )
     index.insert(document)
     index.storage_context.persist(persist_dir=storage_path)
+
+    # Track the URL in memory
+    if series not in _indexed_urls:
+        _indexed_urls[series] = set()
+    _indexed_urls[series].add(source_url)
+
     logger.info("Document added and index persisted.")
