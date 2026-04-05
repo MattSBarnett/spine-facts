@@ -9,17 +9,9 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.core import Settings
 import chromadb
+from config import DOCS_FOLDER, CHROMA_FOLDER, CHROMA_COLLECTION, EMBEDDING_MODEL
 
-# --- Configuration ---
-DOCS_FOLDER = "./docs"
-CHROMA_FOLDER = "./storage"
-CHROMA_COLLECTION = "book_lore"
-
-# --- Use local embeddings, no API key needed ---
-Settings.embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
-
-# Disable the default LLM in LlamaIndex
-# We'll use our own Ollama client in the API
+Settings.embed_model = HuggingFaceEmbedding(model_name=EMBEDDING_MODEL)
 Settings.llm = None
 
 

@@ -1,9 +1,6 @@
-import os
 import httpx
 import logging
-from dotenv import load_dotenv
-
-load_dotenv()
+from config import SEARXNG_URL
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +18,7 @@ async def web_search(query: str, num_results: int = 3) -> list[dict]:
     }
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(os.getenv("SEARXNG_URL"), params=params)
+        response = await client.get(SEARXNG_URL, params=params)
         response.raise_for_status()
         data = response.json()
 

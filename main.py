@@ -1,8 +1,6 @@
-import os
 import logging
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from dotenv import load_dotenv
 from rag import get_index, retrieve_context
 from search import search_and_format
 from prompts import (
@@ -13,19 +11,15 @@ from prompts import (
     search_user_prompt,
 )
 from llm import LLMClient
+from config import BOOK_TITLE, BOOK_AUTHOR
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-
-load_dotenv()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
 llm = LLMClient()
-
-BOOK_TITLE = os.getenv("BOOK_TITLE", "Unknown Book")
-BOOK_AUTHOR = os.getenv("BOOK_AUTHOR", "Unknown Author")
 
 print("Initialising RAG index...")
 index = get_index()
