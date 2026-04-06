@@ -7,7 +7,6 @@ from prompts import book_context_prompt, book_user_prompt, search_user_prompt
 from llm import LLMClient
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from config import TRUSTED_DOMAINS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -65,10 +64,7 @@ async def ask(question: Question):
             # Step 3 - fall back to web search
             logger.info("Weak RAG result - falling back to web search")
             enhanced_query = enhance_query(question.text, question.series)
-            web_context, raw_results = await search_and_format(
-                enhanced_query,
-                include_domains=TRUSTED_DOMAINS,
-            )
+            web_context, raw_results = await search_and_format(enhanced_query)
 
             if web_context:
                 # Step 4 - save web results to index for future queries

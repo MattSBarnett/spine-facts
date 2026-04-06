@@ -10,7 +10,6 @@ client = TavilyClient(api_key=TAVILY_API_KEY)
 async def search_and_format(
     query: str,
     num_results: int = 3,
-    include_domains: list[str] = None,
 ) -> tuple[str, list[dict]]:
     logger.info(f"Searching web for: '{query}'")
 
@@ -19,9 +18,6 @@ async def search_and_format(
         "max_results": num_results,
         "search_depth": "advanced",
     }
-
-    if include_domains:
-        search_params["include_domains"] = include_domains
 
     response = client.search(**search_params)
 
