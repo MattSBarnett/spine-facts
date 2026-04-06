@@ -8,6 +8,8 @@ from llm import LLMClient
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
+NO_ANSWER_PHRASE = "I don't have enough information"
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -48,11 +50,9 @@ async def ask(question: Question):
             f"Question received: '{question.text}' for series: '{question.series}'"
         )
 
-        # Step 1 - load the index for this series
         index = get_index(question.series)
-
-        # Step 2 - query the index
         context, score = retrieve_context(index, question.text)
+        raw_results = []
 
         if context:
             logger.info("Good RAG result found - answering from index")
@@ -61,31 +61,31 @@ async def ask(question: Question):
             source = "rag"
 
         else:
-            # Step 3 - fall back to web search
             logger.info("Weak RAG result - falling back to web search")
             enhanced_query = enhance_query(question.text, question.series)
             web_context, raw_results = await search_and_format(enhanced_query)
 
             if web_context:
-                # Step 4 - save web results to index for future queries
-                for result in raw_results[:3]:
-                    content = result.get("content", "")
-                    url = result.get("url", "")
-                    if content and url:
-                        add_to_index(index, question.series, content, url)
-
                 system_prompt = book_context_prompt(question.series)
                 user_prompt = search_user_prompt(web_context, question.text)
                 source = "web"
-
             else:
                 logger.info("No results from web search either")
                 system_prompt = book_context_prompt(question.series)
                 user_prompt = question.text
                 source = "none"
 
-        # Step 5 - generate answer
         answer = llm.chat(user_prompt=user_prompt, system_prompt=system_prompt)
+
+        if raw_results and NO_ANSWER_PHRASE not in answer:
+            logger.info("Answer useful - storing web results in index")
+            for result in raw_results[:3]:
+                content = result.get("content", "")
+                url = result.get("url", "")
+                if content and url:
+                    add_to_index(index, question.series, content, url)
+        elif raw_results:
+            logger.info("Answer not useful - skipping index storage")
 
         return {
             "answer": answer,
