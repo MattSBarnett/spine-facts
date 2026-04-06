@@ -7,6 +7,7 @@ from prompts import book_context_prompt, book_user_prompt, search_user_prompt
 from llm import LLMClient
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from config import TRUSTED_DOMAINS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -63,7 +64,11 @@ async def ask(question: Question):
         else:
             # Step 3 - fall back to web search
             logger.info("Weak RAG result - falling back to web search")
-            web_context, raw_results = await search_and_format(question.text)
+            enhanced_query = enhance_query(question.text, question.series)
+            web_context, raw_results = await search_and_format(
+                enhanced_query,
+                include_domains=TRUSTED_DOMAINS,
+            )
 
             if web_context:
                 # Step 4 - save web results to index for future queries
@@ -96,3 +101,11 @@ async def ask(question: Question):
     except Exception as e:
         logger.error(f"Error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def enhance_query(question: str, series: str) -> str:
+    """
+    Enhance the query to target factual wiki content
+    rather than discussion pages.
+    """
+    return f"{series} {question} wiki"
