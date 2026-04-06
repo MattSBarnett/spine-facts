@@ -1,5 +1,7 @@
 import os
 import logging
+import chromadb
+import json
 from llama_index.core import (
     VectorStoreIndex,
     StorageContext,
@@ -9,8 +11,8 @@ from llama_index.core import (
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.core import Settings
-import chromadb
 from config import CHROMA_BASE_FOLDER, EMBEDDING_MODEL, SIMILARITY_THRESHOLD
+
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +63,7 @@ def get_index(series: str) -> VectorStoreIndex:
         index = load_index_from_storage(storage_context)
         logger.info(f"Index loaded for series: {series}")
 
-        # Rebuild URL tracker from existing docstore
-        _indexed_urls[series] = set()
-        for doc in index.docstore.docs.values():
-            source = doc.metadata.get("source")
-            if source:
-                _indexed_urls[series].add(source)
+        _indexed_urls[series] = _load_indexed_urls(series)
         logger.info(
             f"Restored {len(_indexed_urls[series])} indexed URLs for series: {series}"
         )
@@ -84,6 +81,7 @@ def get_index(series: str) -> VectorStoreIndex:
 
     _index_cache[series] = index
     return index
+
 
 def retrieve_context(
     index: VectorStoreIndex, question: str, top_k: int = 3
@@ -143,15 +141,35 @@ def add_to_index(
         },
     )
 
-    logger.info(
-        f"Adding document to index for series: {series} from {source_url}"
-    )
+    logger.info(f"Adding document to index for series: {series} from {source_url}")
     index.insert(document)
     index.storage_context.persist(persist_dir=storage_path)
 
-    # Track the URL in memory
+    # Track the URL in memory and persist to disk
     if series not in _indexed_urls:
         _indexed_urls[series] = set()
     _indexed_urls[series].add(source_url)
+    _save_indexed_urls(series)
 
     logger.info("Document added and index persisted.")
+
+
+def _get_urls_file_path(series: str) -> str:
+    """Return path to the URLs tracking file for a series."""
+    return os.path.join(_get_series_storage_path(series), "indexed_urls.json")
+
+
+def _load_indexed_urls(series: str) -> set:
+    """Load indexed URLs from disk."""
+    path = _get_urls_file_path(series)
+    if os.path.exists(path):
+        with open(path, "r") as f:
+            return set(json.load(f))
+    return set()
+
+
+def _save_indexed_urls(series: str) -> None:
+    """Save indexed URLs to disk."""
+    path = _get_urls_file_path(series)
+    with open(path, "w") as f:
+        json.dump(list(_indexed_urls.get(series, set())), f)
