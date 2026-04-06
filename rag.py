@@ -11,8 +11,15 @@ from llama_index.core import (
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.core import Settings
-from config import CHROMA_BASE_FOLDER, EMBEDDING_MODEL, SIMILARITY_THRESHOLD
+from config import CHROMA_BASE_FOLDER, EMBEDDING_MODEL, SIMILARITY_THRESHOLD, HF_TOKEN
 
+# Set HuggingFace token before model is loaded
+if HF_TOKEN:
+    os.environ["HF_TOKEN"] = HF_TOKEN
+
+logging.getLogger("llama_index").setLevel(logging.ERROR)
+logging.getLogger("transformers").setLevel(logging.ERROR)
+logging.getLogger("accelerate").setLevel(logging.ERROR)
 
 logger = logging.getLogger(__name__)
 
